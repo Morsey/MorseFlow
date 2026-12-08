@@ -122,3 +122,29 @@ CROSS_DROP_PORTS = {
 #         {"target": 180, "direction": "ccw", "min_travel": 90},
 #     ),
 # }
+
+# Addressable NeoPixel strip driven from one signal ("a" or "b"); the other
+# signal is held LOW. Commands on cmd/port/<n> address numbered positions
+# (numbers_on / numbers_off / flash_numbers / cycle / all_off). By default the
+# positions are pixels 1..step_count. Use "segments" to give each position an
+# explicit list of 0-based pixel indices instead; pixels in no segment stay
+# off. "step_ms" sets the cycle step time directly (otherwise cycle_hz is the
+# rate of one full cycle). Pixels can also be set individually (pixels_on /
+# pixels_off / pixels, numbered 1..pixel_count), and two animated effects run
+# on all pixels: {"rainbow":"start"} (rainbow_brightness, rainbow_pulse_ms) and
+# {"pulse":"start"} (pulse_color, pulse_hz). frame_ms sets the effect frame
+# time (default 40 ms).
+NEOPIXEL_CHASE_PORTS = {
+    # 7: {
+    #     "prop": "example_lights",
+    #     "signal": "b",
+    #     "pixel_count": 32,
+    #     "segments": ((0, 1, 2), (3, 4, 5)),
+    #     "color": (102, 56, 16),
+    #     "step_ms": 2000,
+    #     "rainbow_brightness": 0.4,
+    #     "rainbow_pulse_ms": 2000,
+    #     "pulse_color": (255, 0, 0),
+    #     "pulse_hz": 2,
+    # },
+}

@@ -171,6 +171,16 @@ board's `/event` topic. Its data includes `lock`, `port`, `signal`,
 
 The retained board state reports configured locks under `state.latch_locks`.
 
+MB7 has two active-high latch locks, both on Signal A: lock 1 on port 5 and
+lock 8 on port 6. They use the default 100 ms pulse and 100 ms maximum:
+
+```text
+morseflow/prodigy/cmcm/mb-007/cmd/latch_lock/1
+morseflow/prodigy/cmcm/mb-007/cmd/latch_lock/8
+```
+
+Payload: `{"open": true}`.
+
 ## Doorknob Safe Events And Configuration
 
 MB6 polls the AS5600 angle sensor locally and publishes a `doorknob` event each
@@ -281,7 +291,8 @@ commands to:
 morseflow/prodigy/cmcm/mb-004/cmd/port/8
 ```
 
-Start or stop the 0.25 Hz blue chase test:
+Start or stop the 0.25 Hz blue chase test (`cycle` is accepted as an alias for
+`test_flash`):
 
 ```json
 {"test_flash":"start"}
@@ -318,6 +329,106 @@ Turn numbers on until explicitly turned off:
 ```
 
 Turn off the entire clock display:
+
+```json
+{"all_off":true}
+```
+
+## MB7 Vampire LEDs Commands
+
+MB7 port 7 Signal B drives the vampire LEDs, 32 NeoPixels: 0-15 run down the left side and
+16-31 run up the right side. They are grouped into three numbered positions,
+both sides together: 1 = top third, 2 = middle third, 3 = bottom third (the
+end row of each third stays unlit). The default colour is warm white
+`[102, 56, 16]`. The LEDs are off at boot. Send commands to:
+
+```text
+morseflow/prodigy/cmcm/mb-007/cmd/port/7
+```
+
+These are the same commands as the MB4 clock, with thirds as the numbers.
+
+Cycle warm white through top, middle, bottom, one third lit at a time, moving
+every 2 s (0.5 Hz). `test_flash` is accepted as an alias for `cycle`:
+
+```json
+{"cycle":"start"}
+```
+
+```json
+{"cycle":"stop"}
+```
+
+Turn thirds on until turned off (`color` is optional):
+
+```json
+{"numbers_on":[1,3]}
+```
+
+```json
+{"numbers_off":[1]}
+```
+
+Light thirds for a time in milliseconds:
+
+```json
+{"flash_numbers":[2],"duration_ms":1500,"color":[255,0,0]}
+```
+
+Set individual pixels. Pixels are numbered 1-32 in strip order: 1 (top) to 16
+(bottom) down the left side, then 17 (bottom) to 32 (top) up the right side.
+Set several to one colour (`color` defaults to warm white), or turn them off:
+
+```json
+{"pixels_on":[1,5,32],"color":[0,0,255]}
+```
+
+```json
+{"pixels_off":[1,5]}
+```
+
+Give each pixel its own colour in one command; `[0,0,0]` turns a pixel off:
+
+```json
+{"pixels":{"1":[255,0,0],"2":[0,255,0],"17":[0,0,255]}}
+```
+
+Individual pixels are drawn on top of any thirds that are on, and stay set
+until turned off, `all_off`, or an effect starts. `numbers_off` clears only the
+thirds, not individually set pixels.
+
+Rainbow: every pixel shows a rotating rainbow that fades in and out every 2 s
+(40% brightness cap):
+
+```json
+{"rainbow":"start"}
+```
+
+Pulse: every pixel fades in and out together, red at 2 Hz by default. `color`
+and `hz` are optional:
+
+```json
+{"pulse":"start"}
+```
+
+```json
+{"pulse":"start","color":[0,0,255],"hz":1}
+```
+
+Stop either effect with `{"rainbow":"stop"}`, `{"pulse":"stop"}` or
+`{"all_off":true}` (all turn the LEDs off). Starting an effect, the cycle, or
+the test image clears thirds and individual pixels; sending a thirds or pixel
+command stops a running effect. The retained state reports `mode` (`off`,
+`numbers`, `test_flash` for the cycle, `rainbow`, `pulse`), `numbers_on`,
+`pixels_on`, `pulse_color` and `pulse_hz`. Effect animation frames do not
+publish state.
+
+Show the red/green/blue test image (one colour per third), or turn
+everything off:
+
+```json
+{"test_image":"rgb"}
+```
 
 ```json
 {"all_off":true}

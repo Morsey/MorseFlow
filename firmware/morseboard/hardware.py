@@ -1138,6 +1138,35 @@ class CandlePort:
         return self.lit.value() == config.CANDLE_SENSOR_TRIGGER_VALUE
 
 
+def _is_start(value):
+    return value is True or str(value).lower() in ("start", "on", "true", "1")
+
+
+def _hue_rgb(hue):
+    # Hue in degrees to a full-saturation (r, g, b), 0-255.
+    hue = hue % 360
+    x = (hue % 60) * 255 // 60
+    if hue < 60:
+        return (255, x, 0)
+    if hue < 120:
+        return (255 - x, 255, 0)
+    if hue < 180:
+        return (0, 255, x)
+    if hue < 240:
+        return (0, 255 - x, 255)
+    if hue < 300:
+        return (x, 0, 255)
+    return (255, 0, 255 - x)
+
+
+def _breath_level(elapsed_ms, period_ms, floor):
+    # Smooth 0..1..0 brightness over period_ms, never below floor.
+    phase = elapsed_ms % period_ms
+    half = period_ms / 2
+    level = phase / half if phase < half else (period_ms - phase) / half
+    return floor + (1.0 - floor) * level * level
+
+
 class NeoPixelChasePort:
     def __init__(self, port_number, signal_a_pin, signal_b_pin, metadata=None):
         from neopixel import NeoPixel
@@ -1153,10 +1182,24 @@ class NeoPixelChasePort:
             self.unused = Pin(signal_a_pin, Pin.OUT)
             self.pixel_data = Pin(signal_b_pin, Pin.OUT)
         self.pixel_count = max(1, int(self.metadata.get("pixel_count", 1)))
-        self.step_count = max(
-            1,
-            min(self.pixel_count, int(self.metadata.get("step_count", self.pixel_count))),
+        # Optional explicit pixel groups: segments[n] lists the 0-based pixel
+        # indices lit for position n + 1. Pixels in no segment stay off.
+        segments = self.metadata.get("segments")
+        self.segments = (
+            tuple(
+                tuple(int(i) for i in segment if 0 <= int(i) < self.pixel_count)
+                for segment in segments
+            )
+            if segments
+            else None
         )
+        if self.segments is not None:
+            self.step_count = len(self.segments)
+        else:
+            self.step_count = max(
+                1,
+                min(self.pixel_count, int(self.metadata.get("step_count", self.pixel_count))),
+            )
         self.reverse_second_bank = bool(self.metadata.get("reverse_second_bank", False))
         second_bank_order = self.metadata.get("second_bank_order")
         self.second_bank_order = (
@@ -1166,27 +1209,52 @@ class NeoPixelChasePort:
         )
         self.color = tuple(self.metadata.get("color", (0, 0, 255)))
         cycle_hz = max(0.001, float(self.metadata.get("cycle_hz", 0.25)))
-        self.step_interval_ms = max(
-            1,
-            int(round(1000.0 / (cycle_hz * self.step_count))),
+        step_ms = self.metadata.get("step_ms")
+        if step_ms is not None:
+            self.step_interval_ms = max(1, int(step_ms))
+        else:
+            self.step_interval_ms = max(
+                1,
+                int(round(1000.0 / (cycle_hz * self.step_count))),
+            )
+        # Animated effects (rainbow, pulse) redraw every frame_ms without
+        # marking state changed, so they don't publish MQTT state each frame.
+        self.frame_ms = max(10, int(self.metadata.get("frame_ms", 40)))
+        self.rainbow_brightness = max(
+            0.0, min(1.0, float(self.metadata.get("rainbow_brightness", 0.4)))
         )
+        self.rainbow_pulse_ms = max(100, int(self.metadata.get("rainbow_pulse_ms", 2000)))
+        self.pulse_color = tuple(self.metadata.get("pulse_color", (255, 0, 0)))
+        self.pulse_hz = max(0.05, float(self.metadata.get("pulse_hz", 2)))
+        self.active_pulse_color = self.pulse_color
+        self.active_pulse_ms = int(1000 / self.pulse_hz)
+        self.effect_started_ms = ticks_ms()
+        self.next_frame_ms = self.effect_started_ms
         self.pixels = NeoPixel(self.pixel_data, self.pixel_count)
         self.current_index = 0
         self.mode = "off"
+        # Individually set pixels (logical index), drawn over the positions.
+        self.pixel_colors = [None] * self.pixel_count
         self.position_colors = [(0, 0, 0)] * self.step_count
         self.flash_deadlines = [None] * self.step_count
         self.next_step_ms = ticks_add(ticks_ms(), self.step_interval_ms)
         self.safe_defaults()
         log(
             "port{}".format(self.port_number),
-            "NeoPixel chase initialized count={} steps={} cycle_hz={}".format(
+            "NeoPixel chase initialized count={} steps={} step_ms={} segments={}".format(
                 self.pixel_count,
                 self.step_count,
-                cycle_hz,
+                self.step_interval_ms,
+                self.segments is not None,
             ),
         )
 
     def update(self, now_ms):
+        if self.mode in ("rainbow", "pulse"):
+            if ticks_diff(now_ms, self.next_frame_ms) >= 0:
+                self.next_frame_ms = ticks_add(now_ms, self.frame_ms)
+                self._write_effect(now_ms)
+            return False
         changed = False
         if self.mode == "test_flash" and ticks_diff(now_ms, self.next_step_ms) >= 0:
             self.current_index = (self.current_index + 1) % self.step_count
@@ -1202,8 +1270,8 @@ class NeoPixelChasePort:
         return changed
 
     def command(self, command, now_ms):
-        if "test_flash" in command:
-            value = command["test_flash"]
+        if "test_flash" in command or "cycle" in command:
+            value = command.get("test_flash", command.get("cycle"))
             if value is True or str(value).lower() in ("start", "on", "true"):
                 self._start_test_flash(now_ms)
             else:
@@ -1218,6 +1286,22 @@ class NeoPixelChasePort:
             return
         if command.get("test_off") or command.get("all_off"):
             self.all_off()
+            return
+        if "rainbow" in command:
+            if _is_start(command["rainbow"]):
+                self._start_effect("rainbow", now_ms)
+            else:
+                self.all_off()
+            return
+        if "pulse" in command:
+            if _is_start(command["pulse"]):
+                color = self._parse_color(command.get("color"))
+                self.active_pulse_color = color if color is not None else self.pulse_color
+                hz = max(0.05, min(20.0, float(command.get("hz", self.pulse_hz))))
+                self.active_pulse_ms = int(1000 / hz)
+                self._start_effect("pulse", now_ms)
+            else:
+                self.all_off()
             return
 
         color = self._color(command.get("color", self.color))
@@ -1252,6 +1336,39 @@ class NeoPixelChasePort:
             self.mode = "numbers"
             self._write()
 
+        # Individual pixels, numbered 1..pixel_count in strip order.
+        pixels_on = command.get("pixels_on", command.get("pixel_on"))
+        if pixels_on is not None:
+            self._leave_test_mode()
+            for number in self._pixel_numbers(pixels_on):
+                self.pixel_colors[number - 1] = color
+            self.mode = "numbers"
+            self._write()
+
+        pixels_off = command.get("pixels_off", command.get("pixel_off"))
+        if pixels_off is not None:
+            self._leave_test_mode()
+            for number in self._pixel_numbers(pixels_off):
+                self.pixel_colors[number - 1] = None
+            self.mode = "numbers"
+            self._write()
+
+        # {"pixels": {"1": [255, 0, 0], "5": [0, 0, 255]}}: a colour per pixel;
+        # [0, 0, 0] turns that pixel off.
+        pixel_map = command.get("pixels")
+        if isinstance(pixel_map, dict):
+            self._leave_test_mode()
+            for key, value in pixel_map.items():
+                numbers = self._pixel_numbers(key)
+                pixel_color = self._parse_color(value)
+                if not numbers or pixel_color is None:
+                    continue
+                self.pixel_colors[numbers[0] - 1] = (
+                    None if pixel_color == (0, 0, 0) else pixel_color
+                )
+            self.mode = "numbers"
+            self._write()
+
     def state(self):
         return {
             "mode": self.mode,
@@ -1259,6 +1376,7 @@ class NeoPixelChasePort:
             "b": "neopixel" if self.data_signal == "b" else "unused",
             "pixel_count": self.pixel_count,
             "step_count": self.step_count,
+            "segments": self.segments is not None,
             "reverse_second_bank": self.reverse_second_bank,
             "second_bank_order": (
                 list(self.second_bank_order) if self.second_bank_order is not None else None
@@ -1274,8 +1392,15 @@ class NeoPixelChasePort:
                 for index, deadline in enumerate(self.flash_deadlines)
                 if deadline is not None
             ],
+            "pixels_on": [
+                index + 1
+                for index, color in enumerate(self.pixel_colors)
+                if color is not None
+            ],
             "color": list(self.color),
             "step_interval_ms": self.step_interval_ms,
+            "pulse_color": list(self.active_pulse_color),
+            "pulse_hz": round(1000 / self.active_pulse_ms, 2),
             "prop": self.metadata.get("prop"),
         }
 
@@ -1285,6 +1410,7 @@ class NeoPixelChasePort:
         self.current_index = 0
         self.position_colors = [(0, 0, 0)] * self.step_count
         self.flash_deadlines = [None] * self.step_count
+        self.pixel_colors = [None] * self.pixel_count
         self.next_step_ms = ticks_add(ticks_ms(), self.step_interval_ms)
         self._write()
 
@@ -1296,6 +1422,7 @@ class NeoPixelChasePort:
         self.current_index = 0
         self.position_colors = [(0, 0, 0)] * self.step_count
         self.flash_deadlines = [None] * self.step_count
+        self.pixel_colors = [None] * self.pixel_count
         self.next_step_ms = ticks_add(now_ms, self.step_interval_ms)
         self._write()
 
@@ -1304,12 +1431,63 @@ class NeoPixelChasePort:
         self.mode = "test_rgb"
         self.position_colors = [colors[index % 3] for index in range(self.step_count)]
         self.flash_deadlines = [None] * self.step_count
+        self.pixel_colors = [None] * self.pixel_count
         self._write()
 
     def _leave_test_mode(self):
-        if self.mode in ("test_flash", "test_rgb", "off"):
+        if self.mode in ("test_flash", "test_rgb", "off", "rainbow", "pulse"):
             self.position_colors = [(0, 0, 0)] * self.step_count
             self.flash_deadlines = [None] * self.step_count
+            self.pixel_colors = [None] * self.pixel_count
+
+    def _start_effect(self, mode, now_ms):
+        self.mode = mode
+        self.position_colors = [(0, 0, 0)] * self.step_count
+        self.flash_deadlines = [None] * self.step_count
+        self.pixel_colors = [None] * self.pixel_count
+        self.effect_started_ms = now_ms
+        self.next_frame_ms = ticks_add(now_ms, self.frame_ms)
+        self._write_effect(now_ms)
+
+    def _write_effect(self, now_ms):
+        elapsed = ticks_diff(now_ms, self.effect_started_ms)
+        if self.mode == "rainbow":
+            # Rainbow spread along the strip, rotating ~100 degrees/s, and
+            # breathing over rainbow_pulse_ms.
+            scale = self.rainbow_brightness * _breath_level(
+                elapsed, self.rainbow_pulse_ms, 0.05
+            )
+            offset = elapsed // 10
+            for index in range(self.pixel_count):
+                r, g, b = _hue_rgb(offset + index * 360 // self.pixel_count)
+                self.pixels[index] = (int(r * scale), int(g * scale), int(b * scale))
+        else:
+            level = _breath_level(elapsed, self.active_pulse_ms, 0.0)
+            r, g, b = self.active_pulse_color
+            color = (int(r * level), int(g * level), int(b * level))
+            for index in range(self.pixel_count):
+                self.pixels[index] = color
+        self.pixels.write()
+
+    def _pixel_numbers(self, value):
+        values = value if isinstance(value, (list, tuple)) else (value,)
+        numbers = []
+        for item in values:
+            try:
+                number = int(item)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= number <= self.pixel_count and number not in numbers:
+                numbers.append(number)
+        return numbers
+
+    def _parse_color(self, value):
+        if not isinstance(value, (list, tuple)) or len(value) != 3:
+            return None
+        try:
+            return tuple(max(0, min(255, int(component))) for component in value)
+        except (TypeError, ValueError):
+            return None
 
     def _numbers(self, value):
         values = value if isinstance(value, (list, tuple)) else (value,)
@@ -1334,14 +1512,26 @@ class NeoPixelChasePort:
             return self.pixel_count - 1 - index
         return index % self.step_count
 
+    def _position_color(self, position):
+        if self.mode == "test_flash":
+            return self.color if position == self.current_index else (0, 0, 0)
+        return self.position_colors[position]
+
     def _write(self):
-        for index in range(self.pixel_count):
-            position = self._position_for_pixel(index)
-            if self.mode == "test_flash":
-                color = self.color if position == self.current_index else (0, 0, 0)
-            else:
-                color = self.position_colors[position]
-            self.pixels[index] = color
+        if self.segments is not None:
+            for index in range(self.pixel_count):
+                self.pixels[index] = (0, 0, 0)
+            for position, segment in enumerate(self.segments):
+                color = self._position_color(position)
+                for index in segment:
+                    self.pixels[index] = color
+        else:
+            for index in range(self.pixel_count):
+                position = self._position_for_pixel(index)
+                self.pixels[index] = self._position_color(position)
+        for index, color in enumerate(self.pixel_colors):
+            if color is not None:
+                self.pixels[index] = color
         self.pixels.write()
 
 

@@ -7,6 +7,21 @@ Entries are retained as dated observations and may describe wiring that was
 later changed. Use `boards.md`, `props.md`, and the current board config files
 for the active assignments.
 
+## 2026-12-08
+
+### mb-007
+
+- Status: uploaded and tested on the board; lock 8 works as expected.
+- Uploaded: `board_config.py`, `hardware.py`, `config.py` (from uncommitted
+  working tree on top of `12f8244`).
+- Change: second latch lock added on port 6 Signal A as lock 8
+  (`cmd/latch_lock/8`), same 100 ms pulse/max as lock 1 on port 5.
+- Active config prepared: `firmware/morseboard/board_configs/mb_007.py` copied
+  to `firmware/morseboard/board_config.py` (replacing the MB-004 profile).
+- NeoPixels: 32 on port 7 Signal B, bench test script (thirds cycle) worked.
+  Firmware control (`cmd/port/7`: thirds cycle, individual pixels, rainbow,
+  red 2 Hz pulse) prepared, not yet uploaded.
+
 ## 2026-10-29
 
 ### mb-006

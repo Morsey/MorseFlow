@@ -75,8 +75,8 @@ topic.
 | 3 | Candle LED output | IR lit-detected input | Switched 5V normally on, 12V always live | Candle 3 | Configured |
 | 4 | I2C0 SDA | I2C0 SCL | Switched 5V normally on, 12V always live | BCDoor VL53L0X | Configured |
 | 5 | Latch lock 1 | Unused | Switched 5V normally on, 12V always live | Latch-lock controller | Configured |
-| 6 | Unassigned | Unassigned | Switched 5V normally on, 12V always live | TBD | Open |
-| 7 | Unassigned | Unassigned | Switched 5V normally on, 12V always live | TBD | Open |
+| 6 | Latch lock 8 | Unused | Switched 5V normally on, 12V always live | Latch-lock controller | Configured |
+| 7 | Unused (held low) | NeoPixel data | Switched 5V normally on, 12V always live | Vampire LEDs (32 NeoPixels) | Configured |
 | 8 | Unassigned | Unassigned | Switched 5V normally on, 12V always live | TBD | Open |
 
 ## MB-006

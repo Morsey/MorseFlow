@@ -49,6 +49,17 @@ hardware_pin_test.main()
 
 Press Ctrl-C to stop the test and return all tested outputs to a safe low state.
 
+`test_scripts/neopixel_rainbow_test.py` checks a NeoPixel strip. It is
+standalone and defaults to 32 pixels on GPIO27 (port 7 Signal B, as on MB7).
+The 32 pixels run down the left side (0-15) then up the right (16-31). `main()`
+lights the top, middle and bottom thirds (5/6/5 rows, both sides) in warm
+white one at a time, leaving the top and bottom row of each third unlit
+(`THIRD_TRIM`), moving on every 2 s (0.5 Hz); `third(n)` lights one
+third by hand. `chase()` runs a rainbow chase. Brightness is capped by
+`MAX_BRIGHTNESS`. `solid(r, g, b)` checks the colour order (`COLOR_ORDER`,
+RGB or GRB) and `off()` clears the pixels. It turns on the switched prop 5V
+(GPIO15). Ctrl-C stops it and turns the pixels off.
+
 During development, open `app.py` in VS Code and use MicroPico Run. The guarded
 entry point at the bottom of `app.py` starts `main()` only when the file is run
 directly, while still allowing `main.py` to import `app` safely.

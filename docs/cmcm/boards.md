@@ -11,7 +11,7 @@ test/upload notes, see `docs/cmcm/board-status-log.md`.
 | `mb-004` | `firmware/morseboard/board_configs/mb_004.py` | W5500-EVB-Pico/Pico2 | Bench/dev | DHCP | `morseflow/prodigy/cmcm/mb-004` | Clock puzzle: 24 NeoPixels on port 1 Signal B; blue chase used for initial testing. |
 | `mb-005` | `firmware/morseboard/board_configs/mb_005.py` | TBD | TBD | DHCP | `morseflow/prodigy/cmcm/mb-005` | Reserved. |
 | `mb-006` | `firmware/morseboard/board_configs/mb_006.py` | Special screw-terminal W5500-EVB-Pico/Pico2 | Installed/networked | DHCP | `morseflow/prodigy/cmcm/mb-006` | Bookshelf on GPIO0-GPIO8; AS5600 safe dial on GPIO10/GPIO11. |
-| `mb-007` | `firmware/morseboard/board_configs/mb_007.py` | W5500-EVB-Pico/Pico2 | Bench/dev | DHCP | `morseflow/prodigy/cmcm/mb-007` | DFPlayer audio controlled over MQTT; candles on ports 1-3; BCDoor ToF sensor on port 4; latch lock on port 5; IR changes publish over MQTT. |
+| `mb-007` | `firmware/morseboard/board_configs/mb_007.py` | W5500-EVB-Pico/Pico2 | Bench/dev | DHCP | `morseflow/prodigy/cmcm/mb-007` | DFPlayer audio controlled over MQTT; candles on ports 1-3; BCDoor ToF sensor on port 4; latch lock 1 on port 5; latch lock 8 on port 6; vampire LEDs (32 NeoPixels, top/middle/bottom thirds) on port 7 Signal B; IR changes publish over MQTT. |
 | `mb-008` | `firmware/morseboard/board_configs/mb_008.py` | TBD | TBD | DHCP | `morseflow/prodigy/cmcm/mb-008` | Reserved. |
 | `mb-009` | `firmware/morseboard/board_configs/mb_009.py` | TBD | TBD | DHCP | `morseflow/prodigy/cmcm/mb-009` | Reserved. |
 | `mb-010` | `firmware/morseboard/board_configs/mb_010.py` | W5500-EVB-Pico/Pico2 | Bench/dev | DHCP | `morseflow/prodigy/cmcm/mb-010` | DFPlayer Mini; direct ToF sensors on ports 1-2; latch locks on port 3; Hang the Dolls RFID readers on ports 5-7; Cross on Symbols sensor 2 on port 8. |
@@ -113,12 +113,19 @@ control until explicitly changed.
 | 3 | Candle 3 | Candle LED output | IR lit-detected input | `candle_3` |
 | 4 | BCDoor VL53L0X | I2C0 SDA | I2C0 SCL | `bc_door` / `BCDoor` |
 | 5 | Latch lock | Lock 1, active-high pulse | Unused | `latch_lock/1` |
-| 6 | Not connected | Unassigned | Unassigned | Open |
-| 7 | Not connected | Unassigned | Unassigned | Open |
+| 6 | Latch lock | Lock 8, active-high pulse | Unused | `latch_lock/8` |
+| 7 | Vampire LEDs (32 NeoPixels) | Unused (held LOW) | NeoPixel data | `vampire_leds`, `cmd/port/7` |
 | 8 | Not connected | Unassigned | Unassigned | Open |
 
-Open the MB-007 latch lock through `cmd/latch_lock/1`. It uses the board's
-default 100 ms pulse and 100 ms maximum.
+Open the MB-007 latch locks through `cmd/latch_lock/1` (port 5) and
+`cmd/latch_lock/8` (port 6). Both use the board's default 100 ms pulse and
+100 ms maximum.
+
+The port 7 NeoPixels run 0-15 down the left side and 16-31 up the right side.
+They are controlled as three thirds (1 top, 2 middle, 3 bottom, 5/6/5 rows per
+side, with the end row of each third unlit) in warm white, and can also be set one pixel at a time
+(numbered 1-32), run a rainbow, or pulse red at 2 Hz. They're off at boot.
+See `mqtt-topics.md` for the commands.
 
 ### MB-006
 
