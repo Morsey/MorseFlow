@@ -2,3 +2,6 @@
 config.json
 config.json.bak
 .config.json.tmp
+# Background videos: not redistributed here, see README.md
+videos/*
+!videos/.gitkeep
