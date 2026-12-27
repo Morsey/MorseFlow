@@ -1,0 +1,21 @@
+[Unit]
+Description=CMCM altar display
+After=systemd-user-sessions.service network-online.target
+Wants=network-online.target
+# Take tty1 from the login prompt so nothing draws over the altar
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+
+[Service]
+User=prodigy
+SupplementaryGroups=video render input gpio
+WorkingDirectory=/home/prodigy/alter-display
+# Draw straight to the screen; the Pi boots to console (no desktop)
+Environment=SDL_VIDEODRIVER=kmsdrm
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /home/prodigy/alter-display/altar.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

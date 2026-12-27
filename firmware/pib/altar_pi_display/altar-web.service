@@ -1,0 +1,15 @@
+[Unit]
+Description=CMCM altar settings web page (port 8080)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=prodigy
+WorkingDirectory=/home/prodigy/alter-display
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /home/prodigy/alter-display/web.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
