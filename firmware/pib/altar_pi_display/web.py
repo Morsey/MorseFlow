@@ -467,7 +467,7 @@ function fill(c) {
   $("m_password").value = "";
   $("pwhint").textContent = m.password_set ? "A password is saved. Leave blank to keep it." : "";
   $("advanced").innerHTML =
-    `Resolution: ${c.display.width} x ${c.display.height}<br>Fullscreen: ${c.display.fullscreen}<br>` +
+    `Drawn at: ${c.display.width} x ${c.display.height}<br>Fullscreen: ${c.display.fullscreen}<br>` +
     `Font file: ${esc(c.display.font || "(default)")}<br>Images folder: ${esc(c.images_dir || "images")}<br>` +
     c.pins.map((p, i) => `Wheel ${i+1}: GPIO${p[0]} / GPIO${p[1]}`).join("<br>") +
     `<br><br>Edit config.json over SSH to change these.`;

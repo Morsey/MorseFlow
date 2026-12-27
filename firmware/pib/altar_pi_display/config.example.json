@@ -76,8 +76,8 @@
     ]
   ],
   "display": {
-    "width": 1920,
-    "height": 1080,
+    "width": 1280,
+    "height": 720,
     "fullscreen": true,
     "fps": 30,
     "font": "font.ttf",

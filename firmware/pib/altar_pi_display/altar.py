@@ -292,14 +292,17 @@ class Glyphs:
 
 def main():
     os.environ.setdefault("SDL_VIDEO_CENTERED", "1")
+    os.environ.setdefault("PYGAME_FORCE_SCALE", "photo")  # smooth edges when enlarged
     pygame.init()
     pygame.mouse.set_visible(False)
     disp = CONFIG["display"]
     w, h = disp["width"], disp["height"]
-    flags = pygame.FULLSCREEN if disp.get("fullscreen", True) else 0
+    # Full screen, everything is drawn at width x height and the GPU enlarges it to fill the
+    # screen. Drawing 1920x1080 directly is too slow for 30 fps video on a Pi 5.
+    flags = pygame.FULLSCREEN | pygame.SCALED if disp.get("fullscreen", True) else 0
     screen = pygame.display.set_mode((w, h), flags)
     pygame.display.set_caption("CMCM altar")
-    clock = pygame.time.Clock()
+    frame_time = 1 / max(1, disp.get("fps", 30))
 
     n = len(CONFIG["pins"])
     slot_w = w // n
@@ -547,6 +550,7 @@ def main():
     restart = False
     running = True
     next_status = 0.0
+    next_frame = time.monotonic()
     while running:
         now = time.monotonic()
         if watcher.changed(now):
@@ -648,7 +652,13 @@ def main():
         if now >= next_status or moved:
             write_status()
             next_status = now + 0.25
-        clock.tick(disp.get("fps", 30))
+        # Exact deadlines: Clock.tick() rounds to whole ms, which drifts against the video
+        next_frame += frame_time
+        wait = next_frame - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        elif wait < -frame_time:  # fell behind: carry on from here, don't rush to catch up
+            next_frame = time.monotonic()
 
     background.close()
     room.close()

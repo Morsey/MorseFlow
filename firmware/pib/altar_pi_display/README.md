@@ -154,7 +154,10 @@ Most of this can be changed from the settings page.
 - `start`: which position each wheel shows after a reset (0 = first symbol in that wheel's list).
 - `steps_per_symbol`: raise to 2 to 4 if one click jumps too far or the dials feel twitchy.
 - `settle_seconds`: how long all wheels must be still before the state is sent (default 1.0).
-- `display`: resolution, colours (`solved_colour` is used by both effects), font, frame rate.
+- `display.width` / `height`: the size everything is drawn at (1280x720), **not** the screen's resolution.
+  The Pi's graphics chip enlarges it to fill whatever screen is connected, so nothing needs changing
+  when you swap screens. Drawing at 1920x1080 is too slow for smooth video on a Pi 5 (about 27 fps).
+- `display`: also has the colours (`solved_colour` is used by both effects), font, frame rate.
 - `display.video`: the background video at start-up and after a reset (`null` for the plain colour).
 - `display.video_brightness`: 10 to 100 (percent, default 70). Lower makes the symbols stand out more.
 - `mqtt`: set `enabled` to `true` and `host` to the room's broker to link it to Node-RED.
@@ -188,8 +191,9 @@ Example clips, all under the [Pixabay Content License](https://pixabay.com/servi
 | Name | Clip |
 |---|---|
 | `fire` | [Animated flame background](https://pixabay.com/videos/fire-flame-spark-ember-inferno-189030/) |
-| `ice` | [Frost crystals growing on glass](https://pixabay.com/videos/frost-ice-glass-window-365285/) (AI generated) |
-| `hellscape` | [Hell, lava and volcanic landscape](https://pixabay.com/videos/hell-lava-volcanic-landscape-281315/) |
+| `ice` | [Blue ice crystal shards](https://pixabay.com/videos/abstract-ice-crystal-shard-blue-90623/) |
+| `lava` | [Molten lava](https://pixabay.com/videos/lava-magma-molten-rock-volcano-28326/) |
+| `hellscape` | [Hell, lava and volcanic landscape](https://pixabay.com/videos/hell-lava-volcanic-landscape-281315/). Looks like video game footage: confirm the rights before using it with paying customers |
 
 ## 6. Room control (MQTT API)
 
