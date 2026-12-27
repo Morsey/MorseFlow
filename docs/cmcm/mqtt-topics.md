@@ -565,6 +565,53 @@ Stop the current sequence:
 {"stop": true}
 ```
 
+## Altar Pi Display
+
+The altar (`firmware/pib/altar_pi_display/`) is a Raspberry Pi, not a
+Morseboard, but uses the same layout with board ID `altar`:
+
+```text
+morseflow/prodigy/cmcm/altar
+```
+
+Five rotary encoders each turn a wheel of symbols (text or pictures). The altar
+never decides when it is solved: Node-RED checks the `wheels` event and sends
+an effect back.
+
+Status (retained, on connect and every 30 s; LWT is the offline payload):
+
+```json
+{"status": "online", "board_id": "altar", "firmware": "altar-display", "ip": "192.168.0.142", "uptime_ms": 123456}
+```
+
+State (retained, on change, every 30 s and on `cmd/status`):
+
+```json
+{"board_id": "altar", "state": {"wheels": [{"wheel": 1, "symbol": "C", "position": 2}], "symbols": ["C","U","R","S","E"], "positions": [2,20,17,18,4], "moving": false, "effect": "none"}}
+```
+
+Events on `.../event`:
+
+- `wheels` once all wheels have been still for `settle_seconds` (default 1 s).
+  Use this to check the answer:
+  `{"board_id":"altar","event":"wheels","data":{"symbols":["C","U","R","S","E"],"positions":[2,20,17,18,4],"previous":["C","U","R","S","A"],"changed":[5],"wheels":[...]}}`
+- `moving` on the first click after a rest: `{"board_id":"altar","event":"moving","data":{"wheel":3}}`
+- `effect` when an effect starts or stops: `{"board_id":"altar","event":"effect","data":{"effect":"solved","status":"started"}}`
+
+Commands:
+
+| Topic | Payload | Action |
+| --- | --- | --- |
+| `.../altar/cmd/status` | `{}` | Republish status and state |
+| `.../altar/cmd/reset` | `{}` | Wheels to start positions, effect cleared |
+| `.../altar/cmd/symbols` | `{"symbols":["MOON","SUN","skull.png"]}` | New list for all wheels; add `"wheel":2` for one wheel, `"save":true` to persist |
+| `.../altar/cmd/wheel/<1-5>` | `{"index":0}` or `{"symbol":"SUN"}` | Set a wheel; `{"step":3}` fakes a turn for testing |
+| `.../altar/cmd/effect` | `{"effect":"solved"}` | `solved` (red pulse until cleared), `fail` (0.8 s shake) or `none`; `{"all_off":true}` also clears |
+
+```bash
+mosquitto_pub -h BROKER -u USER -P PASSWORD -t morseflow/prodigy/cmcm/altar/cmd/effect -m '{"effect":"solved"}'
+```
+
 ## Example Commands
 
 Pulse port 1 Signal A:

@@ -53,7 +53,8 @@ without saying so, because the other codebase depends on them.
   - `test_scripts/` — bench tests, copied to the board manually, not runtime.
 - `firmware/pib/` — "Prop Interface Boards": standalone or "clever" props
   (RFID reader, door-knob puzzle, e-paper, alter OLED display, temple display
-  on Pico W, ToF sensor). Each folder is self-contained and deployed on its own;
+  on Pico W, ToF sensor, and `altar_pi_display`, which is CPython on a Raspberry
+  Pi, not MicroPython). Each folder is self-contained and deployed on its own;
   several carry their own copies of mqtt/ethernet/debug modules (these have
   drifted from morseboard's).
 - `tools/` and `firmware/pib/*/test_*.py` — test/bring-up code, not production.
@@ -77,8 +78,12 @@ without saying so, because the other codebase depends on them.
 
 ## Current focus
 
-_Last updated 2026-12-08._
+_Last updated 2026-12-27._
 
+- **Altar Pi Display** added in `firmware/pib/altar_pi_display/` (Raspberry Pi
+  5, CPython, MQTT root `morseflow/prodigy/cmcm/altar`). Running on AlterPi.
+  Still to do: wire and test dials 2–5, power-cut reboot test, Node-RED flow
+  for the `wheels` event.
 - **MB7: adding more props** (user's current work). Lock 8 added on port 6
   Signal A; uploaded and confirmed working. Port 7 Signal B: 32 NeoPixels, bench
   test passed; now in firmware as `vampire_leds` on `cmd/port/7`

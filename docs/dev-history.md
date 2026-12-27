@@ -40,6 +40,16 @@ Add new entries at the top of **Recent work** as sessions finish.
 
 ## Recent work (newest first)
 
+- **2026-12-27** — Altar Pi Display PIB added (`firmware/pib/altar_pi_display/`):
+  CPython/pygame on a Raspberry Pi 5 (AlterPi, 192.168.0.142), five rotary
+  encoders on GPIO, settings web page on port 8080, systemd services, boots to
+  console. MQTT moved to the MorseFlow layout (`morseflow/prodigy/cmcm/altar`):
+  settled `wheels` event after 1 s still, commands for symbols, wheel
+  positions, reset and solved/fail effects. Tested on the Pi with a test broker
+  (all commands, bad payloads, LWT, heartbeat) and confirmed connected to the
+  room broker; dials 2–5 not yet wired and a power-cut reboot not yet tested.
+  Supersedes the Pico + OLED prototype in `firmware/pib/alter_display/`.
+
 - **2026-12-08** — MB7 vampire LEDs: `NeoPixelChasePort` now also takes
   individual pixel commands (`pixels_on`/`pixels_off` with one colour, or a
   `pixels` map of number→colour, drawn over the thirds), a `rainbow` effect

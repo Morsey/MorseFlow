@@ -1,0 +1,4 @@
+# Live settings on the Pi (may hold the broker login)
+config.json
+config.json.bak
+.config.json.tmp

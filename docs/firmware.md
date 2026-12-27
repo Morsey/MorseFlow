@@ -30,6 +30,14 @@ buttons, and exposes a small HTTP interface for LAN control. Its wiring,
 deployment, serial protocol, and API are documented in
 `firmware/pib/temple_display/README.md`.
 
+The Altar Pi Display (`firmware/pib/altar_pi_display/`) is the one PIB that is
+not MicroPython: it is a CPython/pygame program on a Raspberry Pi 5, run by
+systemd, reading five rotary encoders on the Pi's GPIO and drawing five symbol
+"wheels" on an HDMI screen. It follows the Morseboard MQTT layout under
+`morseflow/<site>/<room>/altar` and has a small settings web page on port 8080.
+It replaces the earlier Pico + OLED prototype in `firmware/pib/alter_display/`.
+See its README for setup and the MQTT API.
+
 ## Non-Blocking Rules
 
 - Do not use blocking sleeps for prop actions.
