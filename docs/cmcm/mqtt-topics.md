@@ -587,7 +587,7 @@ Status (retained, on connect and every 30 s; LWT is the offline payload):
 State (retained, on change, every 30 s and on `cmd/status`):
 
 ```json
-{"board_id": "altar", "state": {"wheels": [{"wheel": 1, "symbol": "C", "position": 2}], "symbols": ["C","U","R","S","E"], "positions": [2,20,17,18,4], "moving": false, "effect": "none"}}
+{"board_id": "altar", "state": {"wheels": [{"wheel": 1, "symbol": "C", "position": 2}], "symbols": ["C","U","R","S","E"], "positions": [2,20,17,18,4], "moving": false, "effect": "none", "video": "fire"}}
 ```
 
 Events on `.../event`:
@@ -603,10 +603,11 @@ Commands:
 | Topic | Payload | Action |
 | --- | --- | --- |
 | `.../altar/cmd/status` | `{}` | Republish status and state |
-| `.../altar/cmd/reset` | `{}` | Wheels to start positions, effect cleared |
+| `.../altar/cmd/reset` | `{}` | Wheels to start positions, effect cleared, background back to the start-up video |
 | `.../altar/cmd/symbols` | `{"symbols":["MOON","SUN","skull.png"]}` | New list for all wheels; add `"wheel":2` for one wheel, `"save":true` to persist |
 | `.../altar/cmd/wheel/<1-5>` | `{"index":0}` or `{"symbol":"SUN"}` | Set a wheel; `{"step":3}` fakes a turn for testing |
 | `.../altar/cmd/effect` | `{"effect":"solved"}` | `solved` (red pulse until cleared), `fail` (0.8 s shake) or `none`; `{"all_off":true}` also clears |
+| `.../altar/cmd/background` | `{"video":"fire"}` | Loop that video behind the symbols; `{"video":"none"}` for the plain colour, `{"next":true}` for the next one, add `"save":true` to make it the start-up video |
 
 ```bash
 mosquitto_pub -h BROKER -u USER -P PASSWORD -t morseflow/prodigy/cmcm/altar/cmd/effect -m '{"effect":"solved"}'

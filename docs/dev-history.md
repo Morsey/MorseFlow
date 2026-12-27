@@ -40,6 +40,11 @@ Add new entries at the top of **Recent work** as sessions finish.
 
 ## Recent work (newest first)
 
+- **2026-12-27** — Altar Pi Display: full-screen looping video behind the
+  symbols (`video.py`, decoded by ffmpeg), with cross-fades. Switched with the
+  new `cmd/background` or the settings page; `state` gained a `video` field and
+  `cmd/reset` returns to the start-up video. `add_video.sh` converts clips.
+
 - **2026-12-27** — Altar Pi Display PIB added (`firmware/pib/altar_pi_display/`):
   CPython/pygame on a Raspberry Pi 5 (AlterPi, 192.168.0.142), five rotary
   encoders on GPIO, settings web page on port 8080, systemd services, boots to

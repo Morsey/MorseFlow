@@ -84,6 +84,8 @@ _Last updated 2026-12-27._
   5, CPython, MQTT root `morseflow/prodigy/cmcm/altar`). Running on AlterPi.
   Still to do: wire and test dials 2–5, power-cut reboot test, Node-RED flow
   for the `wheels` event.
+  Background videos added (`video.py`, `cmd/background`); clips live only on
+  the Pi in `videos/`, not in git.
 - **MB7: adding more props** (user's current work). Lock 8 added on port 6
   Signal A; uploaded and confirmed working. Port 7 Signal B: 32 NeoPixels, bench
   test passed; now in firmware as `vampire_leds` on `cmd/port/7`

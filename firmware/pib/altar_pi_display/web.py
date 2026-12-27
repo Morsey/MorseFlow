@@ -21,6 +21,8 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from video import list_videos
+
 HERE = Path(__file__).resolve().parent
 CONFIG_PATH = HERE / "config.json"
 BACKUP_PATH = HERE / "config.json.bak"
@@ -35,6 +37,10 @@ HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 def load_config():
     return json.loads(CONFIG_PATH.read_text())
+
+
+def video_names(cfg):
+    return list(list_videos(HERE / cfg.get("videos_dir", "videos")))
 
 
 def split_symbols(text):
@@ -107,6 +113,10 @@ def validate(form, current):
     steps = to_num(form.get("steps_per_symbol"), "Clicks per symbol", 1, 20, errors)
     settle = to_num(form.get("settle_seconds"), "Settle time", 0.1, 10, errors, float)
     fps = to_num(form.get("fps"), "Frame rate", 5, 60, errors)
+    video = str(form.get("video") or "none")
+    if video != "none" and video not in video_names(current):
+        errors.append(f"There is no video called '{video}' in the videos folder")
+    brightness = to_num(form.get("video_brightness", 70), "Video brightness", 10, 100, errors)
     colours = {k: hex_to_rgb(form.get(k), label, errors) for k, label in
                (("background", "Background"), ("colour", "Symbol colour"),
                 ("solved_colour", "Effect colour"))}
@@ -139,6 +149,8 @@ def validate(form, current):
     cfg.update(symbols=symbols, wheel_symbols=wheel_symbols, start=start_idx,
                steps_per_symbol=steps, settle_seconds=settle)
     cfg["display"]["fps"] = fps
+    cfg["display"]["video"] = None if video == "none" else video
+    cfg["display"]["video_brightness"] = brightness
     cfg["display"].update(colours)
     mqtt["port"] = port
     cfg["mqtt"] = mqtt
@@ -149,6 +161,7 @@ def public(cfg):
     """Config as shown on the page: the MQTT password is never sent back out."""
     out = json.loads(json.dumps(cfg))
     m = out.get("mqtt", {})
+    out["videos"] = video_names(cfg)  # for the page's choices; not a saved setting
     m["password_set"] = bool(m.pop("password", ""))
     return out
 
@@ -188,6 +201,16 @@ ALLOWED = [{"topic": "cmd/reset", "payload": {}},
            {"topic": "cmd/effect", "payload": {"effect": "solved"}},
            {"topic": "cmd/effect", "payload": {"effect": "fail"}},
            {"topic": "cmd/effect", "payload": {"effect": "none"}}]
+
+
+def allowed(cmd):
+    """The page may only send its own buttons' commands, and switch to a video that exists."""
+    if cmd in ALLOWED:
+        return True
+    if not isinstance(cmd, dict) or cmd.get("topic") != "cmd/background":
+        return False
+    names = ["none"] + video_names(load_config())
+    return any(cmd == {"topic": "cmd/background", "payload": {"video": v}} for v in names)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -248,7 +271,11 @@ class Handler(BaseHTTPRequestHandler):
             save_config(cfg)
             self.reply(200, {"ok": True, "config": public(cfg)})
         elif self.path == "/api/command":
-            if form not in ALLOWED:
+            try:
+                ok = allowed(form)
+            except (OSError, ValueError):
+                ok = False
+            if not ok:
                 self.reply(400, {"errors": ["Unknown command"]})
                 return
             send_command(form)
@@ -289,6 +316,7 @@ PAGE = r"""<!DOCTYPE html>
   button { font-size:1rem; padding:12px; border-radius:8px; border:none; font-weight:600; cursor:pointer; }
   .gm { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
   .gm button { background:#333; color:var(--fg); }
+  .gm button.sel { background:var(--gold); color:#000; }
   .save { position:fixed; left:0; right:0; bottom:0; padding:10px 14px; background:#000c; }
   .save button { width:100%; max-width:560px; display:block; margin:0 auto; background:var(--gold); color:#000; }
   .msg { border-radius:8px; padding:10px; margin-bottom:12px; display:none; }
@@ -314,6 +342,8 @@ PAGE = r"""<!DOCTYPE html>
     <button type="button" onclick="cmd('cmd/effect',{effect:'fail'})">Play fail effect</button>
     <button type="button" onclick="cmd('cmd/effect',{effect:'none'})">Clear effect</button>
   </div>
+  <label>Background video (switches now, until the next reset)</label>
+  <div class="gm" id="videos" style="margin-top:4px"></div>
 </section>
 
 <div class="msg" id="msg"></div>
@@ -344,6 +374,10 @@ PAGE = r"""<!DOCTYPE html>
     <div><label for="colour">Symbols</label><input type="color" id="colour"></div>
     <div><label for="solved_colour">Effects</label><input type="color" id="solved_colour"></div>
   </div>
+  <label for="video">Video at start-up and after a reset</label>
+  <select id="video"></select>
+  <label for="video_brightness">Video brightness (%), lower makes the symbols stand out more</label>
+  <input type="number" id="video_brightness" min="10" max="100">
   <label for="fps">Frame rate (fps)</label>
   <input type="number" id="fps" min="5" max="60">
 </section>
@@ -415,6 +449,17 @@ function fill(c) {
   $("settle").value = c.settle_seconds ?? 1;
   for (const k of ["background", "colour", "solved_colour"]) $(k).value = hex(c.display[k]);
   $("fps").value = c.display.fps ?? 30;
+  const saved = c.display.video || "none", vids = ["none", ...(c.videos || [])];
+  if (!vids.includes(saved)) vids.push(saved);
+  $("video").innerHTML = vids.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+  $("video").value = saved;
+  $("video_brightness").value = c.display.video_brightness ?? 70;
+  $("videos").replaceChildren(...["none", ...(c.videos || [])].map(v => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = v; b.dataset.video = v;
+    b.addEventListener("click", () => cmd("cmd/background", {video: v}));
+    return b;
+  }));
   const m = c.mqtt || {};
   $("m_enabled").checked = !!m.enabled;
   for (const k of ["host", "port", "client_id", "username", ...ROOT]) $("m_" + k).value = m[k] ?? "";
@@ -435,6 +480,7 @@ async function save(e) {
     wheel_symbols: [...Array(N).keys()].map(i => $("w" + i).value),
     start: [...Array(N).keys()].map(i => $("s" + i).value),
     steps_per_symbol: $("steps").value, settle_seconds: $("settle").value, fps: $("fps").value,
+    video: $("video").value, video_brightness: $("video_brightness").value,
     background: $("background").value, colour: $("colour").value, solved_colour: $("solved_colour").value,
     mqtt: Object.fromEntries([["enabled", $("m_enabled").checked],
       ...["host", "port", "client_id", "username", "password", ...ROOT].map(k => [k, $("m_" + k).value])]),
@@ -462,6 +508,7 @@ async function poll() {
     $("live").classList.toggle("fx", s.effect !== "none");
     $("moving").innerHTML = s.moving ? "<b>Wheels moving…</b>" : "Wheels still" + (s.effect !== "none" ? ` · effect: <b>${esc(s.effect)}</b>` : "");
     $("sent").innerHTML = "Last state sent: <b>" + (s.published ? s.published.symbols.map(esc).join(" ") : "none") + "</b>";
+    for (const b of $("videos").children) b.classList.toggle("sel", b.dataset.video === s.video);
     const cls = s.mqtt === "connected" ? "on" : s.mqtt === "off" ? "" : "off";  // "refused: …" shows red
     $("mq").innerHTML = `MQTT: <b class="${cls}">${esc(s.mqtt === "off" ? "turned off" : s.mqtt)}</b>`;
   } catch { $("moving").textContent = "Lost connection to the altar…"; }

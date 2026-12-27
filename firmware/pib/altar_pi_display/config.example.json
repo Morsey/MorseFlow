@@ -95,7 +95,9 @@
       255,
       40,
       30
-    ]
+    ],
+    "video": null,
+    "video_brightness": 70
   },
   "mqtt": {
     "enabled": false,
@@ -108,5 +110,6 @@
     "room": "cmcm",
     "board_id": "altar"
   },
-  "images_dir": "images"
+  "images_dir": "images",
+  "videos_dir": "videos"
 }

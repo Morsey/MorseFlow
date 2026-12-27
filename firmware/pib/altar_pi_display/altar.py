@@ -4,8 +4,9 @@
 Five rotary encoders each turn one "wheel" of symbols (text or pictures) on screen.
 The display does NOT decide when the puzzle is solved: it reports what the wheels show
 over MQTT once they have been still for `settle_seconds`, and room control (Node-RED)
-decides. Room control can change the symbols, set wheel positions, reset, and play
-effects ("solved" red pulse, "fail" shake) by sending commands. See README.md.
+decides. Room control can change the symbols, set wheel positions, reset, switch the video
+playing behind the symbols, and play effects ("solved" red pulse, "fail" shake) by sending
+commands. See README.md.
 
 MQTT topics and payloads follow the MorseFlow boards (docs/mqtt.md in that repository):
 <root>/status, <root>/state, <root>/event and <root>/cmd/..., where <root> is
@@ -28,10 +29,13 @@ from pathlib import Path
 
 import pygame
 
+from video import Background, list_videos
+
 HERE = Path(__file__).resolve().parent
 CONFIG_PATH = HERE / "config.json"
 CONFIG = json.loads(CONFIG_PATH.read_text())
 IMAGES_DIR = HERE / CONFIG.get("images_dir", "images")
+VIDEOS_DIR = HERE / CONFIG.get("videos_dir", "videos")
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp")
 
 # Shared with web.py (the settings page)
@@ -303,7 +307,20 @@ def main():
     font = pygame.font.Font(str(font_path) if font_path.is_file() else None, int(h * 0.45))
     glyphs = Glyphs(font, (int(slot_w * 0.88), int(h * 0.6)),
                     tuple(disp["colour"]), tuple(disp["solved_colour"]))
-    bg = tuple(disp["background"])
+    background = Background(VIDEOS_DIR, screen, tuple(disp["background"]),
+                            min(30, int(disp.get("fps", 30))),
+                            min(100, max(10, int(disp.get("video_brightness", 70)))))
+    start_video = disp.get("video") or None
+
+    def set_video(name):
+        """Switch the background; a missing file must not stop the altar starting or resetting."""
+        try:
+            background.set(name, time.monotonic())
+        except ValueError as exc:
+            log(f"startup video not used ({exc})")
+            background.set(None, time.monotonic())
+
+    set_video(start_video)
 
     default_syms = list(CONFIG["symbols"])
     per_wheel = (CONFIG.get("wheel_symbols") or []) + [None] * n
@@ -343,14 +360,16 @@ def main():
 
     def snapshot():
         return {"wheels": wheel_list(), "symbols": symbols_now(), "positions": list(S["pos"]),
-                "moving": S["moving"], "effect": S["effect"]}
+                "moving": S["moving"], "effect": S["effect"],
+                "video": background.name or "none"}
 
     def publish_state(force=False):
         """Send the state, retained. Skipped if nothing changed since last time."""
         snap = snapshot()
         if force or snap != S["published"]:
             if snap != S["published"]:
-                log(f"state {snap['symbols']} effect {snap['effect']}")
+                log(f"state {snap['symbols']} effect {snap['effect']} "
+                    f"video {snap['video']}")
             room.state(snap)
             S["published"] = snap
 
@@ -376,19 +395,22 @@ def main():
         S["changed_at"][i] = now
         S["dirty"] = True
 
-    def save_config():
+    def update_config(change, what):
         try:
             cfg = json.loads(CONFIG_PATH.read_text())
-            cfg["symbols"] = default_syms
-            cfg["wheel_symbols"] = [None if wheels[i] == default_syms else wheels[i]
-                                    for i in range(n)]
-            cfg["start"] = [min(s, len(wheels[i]) - 1) for i, s in enumerate(start)]
+            change(cfg)
             shutil.copy2(CONFIG_PATH, CONFIG_PATH.with_name("config.json.bak"))
             write_json_atomic(CONFIG_PATH, cfg, indent=2)
             watcher.accept_current()
-            log("symbols saved to config.json")
+            log(f"{what} saved to config.json")
         except Exception as exc:
             log(f"could not save config.json ({exc})")
+
+    def save_symbols(cfg):
+        cfg["symbols"] = default_syms
+        cfg["wheel_symbols"] = [None if wheels[i] == default_syms else wheels[i]
+                                for i in range(n)]
+        cfg["start"] = [min(s, len(wheels[i]) - 1) for i, s in enumerate(start)]
 
     def whole(value, name, lo, hi):
         if not isinstance(value, int) or isinstance(value, bool) or not lo <= value <= hi:
@@ -401,6 +423,7 @@ def main():
         pending_steps[:] = [0] * n
         S["moving"] = False
         set_effect("none", now)
+        set_video(start_video)
         for i in range(n):
             touched(i, now)
 
@@ -424,7 +447,7 @@ def main():
             touched(i, now)
         glyphs.preload([syms])
         if c.get("save") is True:
-            save_config()
+            update_config(save_symbols, "symbols")
 
     def cmd_wheel(i, c, now):
         if "step" in c:  # pretend the wheel was turned (testing); goes through settle
@@ -445,6 +468,24 @@ def main():
         if name not in ("solved", "fail", "none"):
             raise ValueError("effect must be solved, fail or none")
         set_effect(name, now)
+
+    def cmd_background(c, now):
+        nonlocal start_video
+        if c.get("next") is True:  # step through the folder in name order
+            names = list(list_videos(VIDEOS_DIR))
+            if not names:
+                raise ValueError(f"no videos in {VIDEOS_DIR}")
+            here = names.index(background.name) if background.name in names else -1
+            name = names[(here + 1) % len(names)]
+        else:
+            name = c.get("video")
+            if not isinstance(name, str) or not name:
+                raise ValueError("video must be a video name or none")
+        background.set(None if name == "none" else name, now)
+        S["dirty"] = True
+        if c.get("save") is True:
+            start_video = background.name
+            update_config(lambda cfg: cfg["display"].update(video=start_video), "startup video")
 
     def handle(source, suffix, raw):
         """Run one command. suffix is the topic after the root, e.g. "cmd/wheel/3"."""
@@ -472,6 +513,8 @@ def main():
                 cmd_symbols(c, now)
             elif suffix == "cmd/effect":
                 cmd_effect(c, now)
+            elif suffix == "cmd/background":
+                cmd_background(c, now)
             elif len(parts) == 3 and parts[:2] == ["cmd", "wheel"]:
                 if parts[2] not in [str(k + 1) for k in range(n)]:
                     raise ValueError(f"wheel must be 1 to {n}")
@@ -570,12 +613,19 @@ def main():
             room.status()
             publish_state(force=True)
 
-        # Draw. Only redraw while something is animating.
+        asked = background.name
+        if background.update(now):
+            S["dirty"] = True
+        if background.name != asked:  # it gave up on a video that won't play
+            S["dirty"] = True
+            publish_state()
+
+        # Draw. Only redraw while something is animating or the video has a new frame.
         anim_len = 0.25
         effect = S["effect"]
         animating = effect != "none" or any(now - t < anim_len for t in S["changed_at"])
         if S["dirty"] or animating:
-            screen.fill(bg)
+            background.draw(now)
             fail_t = now - S["effect_at"]
             shake = int(math.sin(fail_t * 60) * w * 0.012 * (1 - fail_t / 0.8)) \
                 if effect == "fail" else 0
@@ -600,6 +650,7 @@ def main():
             next_status = now + 0.25
         clock.tick(disp.get("fps", 30))
 
+    background.close()
     room.close()
     pygame.quit()
     if restart:

@@ -41,13 +41,13 @@ From your computer: `ssh pi@altar.local`, then:
 
 ```bash
 sudo apt update && sudo apt full-upgrade -y
-sudo apt install -y python3-pygame python3-gpiozero python3-lgpio python3-paho-mqtt
+sudo apt install -y python3-pygame python3-gpiozero python3-lgpio python3-paho-mqtt ffmpeg curl
 mkdir -p ~/alter-display
 ```
 
 Copy this folder's files into `~/alter-display` (for example
-`scp altar.py web.py config.example.json altar.service altar-web.service README.md prodigy@AlterPi:alter-display/`),
-then on the Pi `cp config.example.json config.json` and `mkdir -p images`. `config.json` is
+`scp altar.py web.py video.py add_video.sh config.example.json altar.service altar-web.service README.md prodigy@AlterPi:alter-display/`),
+then on the Pi `cp config.example.json config.json` and `mkdir -p images videos`. `config.json` is
 git-ignored because it holds the broker login once it is entered on the settings page.
 Optional: drop a spooky TTF font in the same folder named `font.ttf`.
 
@@ -96,10 +96,11 @@ don't work on that device, use the Pi's IP address, which is currently http://19
 
 - **Live**: what each wheel shows, whether the wheels are moving, the last state sent to
   room control, and whether MQTT is connected (updated every second).
-  Buttons: **Reset wheels**, **Play solved effect**, **Play fail effect**, **Clear effect**.
+  Buttons: **Reset wheels**, **Play solved effect**, **Play fail effect**, **Clear effect**, and one per **background video** to switch
+  straight away.
 - **Wheels**: the default symbol list, an optional list per wheel (blank means the default list),
   each wheel's start symbol, dial clicks per symbol, and the settle time.
-- **Look**: background, symbol and effect colours, and frame rate.
+- **Look**: background, symbol and effect colours, the video shown at start-up, video brightness, and frame rate.
 - **Room control (MQTT)**: on/off, broker host and port, login, client ID, and the site, room and board ID that make up the topic root.
 - **Advanced** shows the GPIO pins, resolution, font and images folder as read-only. Change those in
   `config.json` over SSH.
@@ -154,7 +155,41 @@ Most of this can be changed from the settings page.
 - `steps_per_symbol`: raise to 2 to 4 if one click jumps too far or the dials feel twitchy.
 - `settle_seconds`: how long all wheels must be still before the state is sent (default 1.0).
 - `display`: resolution, colours (`solved_colour` is used by both effects), font, frame rate.
+- `display.video`: the background video at start-up and after a reset (`null` for the plain colour).
+- `display.video_brightness`: 10 to 100 (percent, default 70). Lower makes the symbols stand out more.
 - `mqtt`: set `enabled` to `true` and `host` to the room's broker to link it to Node-RED.
+
+### Background videos
+
+A video can loop full screen behind the symbols. Videos live in
+`/home/prodigy/alter-display/videos/`, and a video's name is its file name without the extension
+(`videos/fire.mp4` is `fire`). Files added while the altar is running can be used straight away.
+Reload the settings page to see their buttons.
+
+Add one from a file or a direct link. This converts it to 1920x1080 at 30 fps without sound,
+fades its end into its start so it loops smoothly, and saves it under the name you give:
+
+```bash
+cd ~/alter-display
+./add_video.sh ~/some-clip.mov fire
+```
+
+- Any `.mp4`, `.m4v`, `.mov`, `.mkv` or `.webm` that ffmpeg can read also works if copied straight in,
+  but large or high-frame-rate files make the Pi work harder. Videos are scaled to cover the screen,
+  cropping the edges if the shape differs, and shown at up to 30 fps.
+- `video.py` runs `ffmpeg` to decode the video. Switching cross-fades over 0.6 s. If a video can't be played it is tried 3
+  times, then the altar shows the plain background and logs why (`journalctl -u altar`).
+- PNG frames made for `dial-animation-spec.md` can be used after turning them into a video:
+  `ffmpeg -framerate 30 -i background/idle/%04d.png -c:v libx264 -crf 18 -pix_fmt yuv420p videos/idle.mp4`
+- Video files are git-ignored. This repository doesn't have the right to redistribute stock clips.
+
+Example clips, all under the [Pixabay Content License](https://pixabay.com/service/license-summary/):
+
+| Name | Clip |
+|---|---|
+| `fire` | [Animated flame background](https://pixabay.com/videos/fire-flame-spark-ember-inferno-189030/) |
+| `ice` | [Frost crystals growing on glass](https://pixabay.com/videos/frost-ice-glass-window-365285/) (AI generated) |
+| `hellscape` | [Hell, lava and volcanic landscape](https://pixabay.com/videos/hell-lava-volcanic-landscape-281315/) |
 
 ## 6. Room control (MQTT API)
 
@@ -183,8 +218,10 @@ morseflow/<site>/<room>/<board_id>      e.g. morseflow/prodigy/cmcm/altar
 State (`wheels` has all five entries; positions count from 0):
 
 ```json
-{"board_id": "altar", "state": {"wheels": [{"wheel": 1, "symbol": "C", "position": 2}], "symbols": ["C","U","R","S","E"], "positions": [2,20,17,18,4], "moving": false, "effect": "none"}}
+{"board_id": "altar", "state": {"wheels": [{"wheel": 1, "symbol": "C", "position": 2}], "symbols": ["C","U","R","S","E"], "positions": [2,20,17,18,4], "moving": false, "effect": "none", "video": "fire"}}
 ```
+
+`video` is the background video that was asked for, or `none`.
 
 Events:
 
@@ -205,7 +242,7 @@ a real turn). If you read `state` instead, ignore it while `moving` is `true`.
 | Topic | Payload | What it does |
 |---|---|---|
 | `.../cmd/status` | `{}` | Send status and state now |
-| `.../cmd/reset` | `{}` | All wheels to their start positions, effect cleared |
+| `.../cmd/reset` | `{}` | All wheels to their start positions, effect cleared, background back to the start-up video |
 | `.../cmd/symbols` | `{"symbols":["MOON","SUN","skull.png"]}` | New list for **all** wheels (replaces per-wheel lists) |
 | `.../cmd/symbols` | `{"wheel":2,"symbols":["I","II","III"]}` | New list for wheel 2 only |
 | `.../cmd/wheel/<1-5>` | `{"index":0}` or `{"symbol":"SUN"}` | Turn that wheel to a position or symbol |
@@ -213,11 +250,15 @@ a real turn). If you read `state` instead, ignore it while `moving` is `true`.
 | `.../cmd/effect` | `{"effect":"solved"}` | Red slow pulse, stays on until cleared or reset |
 | `.../cmd/effect` | `{"effect":"fail"}` | Red flash and shake for 0.8 s |
 | `.../cmd/effect` | `{"effect":"none"}` or `{"all_off":true}` | Clear the effect |
+| `.../cmd/background` | `{"video":"fire"}` | Switch the background to that video |
+| `.../cmd/background` | `{"video":"none"}` | Plain background colour |
+| `.../cmd/background` | `{"next":true}` | Next video in name order |
 
 Notes:
 
 - Add `"save":true` to `cmd/symbols` to keep the lists after a restart (written to `config.json`).
   Without it, the wheels go back to the saved lists.
+- Add `"save":true` to `cmd/background` to make that the start-up video.
 - After `cmd/symbols`, a wheel keeps its position number unless that is past the end of the new list,
   in which case it moves to the last symbol.
 - The wheels still turn while an effect is showing.
